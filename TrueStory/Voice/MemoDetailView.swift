@@ -1,0 +1,224 @@
+import SwiftUI
+
+/// A voice memo: tap any word to hear yourself say it. Words light up as the audio plays.
+struct MemoDetailView: View {
+    let memoID: UUID
+
+    @EnvironmentObject private var memos: MemoStore
+    @EnvironmentObject private var notes: NoteStore
+    @StateObject private var player = MemoPlayer()
+    @State private var practiceText: PracticeRequest?
+
+    struct PracticeRequest: Identifiable {
+        let id = UUID()
+        var text: String
+        var language: AppLanguage
+    }
+
+    private var memo: VoiceMemo? { memos.memo(id: memoID) }
+
+    var body: some View {
+        Group {
+            if let memo {
+                VStack(spacing: 0) {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                header(memo)
+                                transcript(memo)
+                            }
+                            .padding(24)
+                            .frame(maxWidth: 800, alignment: .leading)
+                            .frame(maxWidth: .infinity)
+                        }
+                        .onChange(of: currentWordIndex) { _, index in
+                            guard player.isPlaying, let index else { return }
+                            withAnimation { proxy.scrollTo(index, anchor: .center) }
+                        }
+                    }
+                    Divider()
+                    controls
+                }
+                .navigationTitle(titleBinding)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarRole(.editor)
+                .toolbar { toolbar(memo) }
+                .onAppear { player.load(memos.audioURL(for: memoID)) }
+                .onDisappear { player.pause() }
+                .sheet(item: $practiceText) { request in
+                    PracticeView(initialText: request.text, initialLanguage: request.language)
+                        .environmentObject(notes)
+                }
+            } else {
+                ContentUnavailableView("Memo not found", systemImage: "waveform")
+            }
+        }
+    }
+
+    // MARK: Parts
+
+    private func header(_ memo: VoiceMemo) -> some View {
+        HStack(spacing: 12) {
+            Label(memo.createdAt.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
+            Label(timeString(memo.duration), systemImage: "clock")
+            if let localeID = memo.localeID {
+                Label(AppLanguage.name(forCode: localeID), systemImage: "globe")
+            }
+            Spacer()
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func transcript(_ memo: VoiceMemo) -> some View {
+        switch memo.status {
+        case .notStarted:
+            Text("Not transcribed yet. Use the Transcribe menu above.")
+                .foregroundStyle(.secondary)
+        case .transcribing:
+            HStack(spacing: 10) {
+                ProgressView()
+                Text("Making the transcript on your iPad…")
+            }
+            .foregroundStyle(.secondary)
+        case .failed:
+            Label(memo.errorMessage ?? "Transcription failed.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        case .done where memo.words.isEmpty:
+            Text("No speech was found in this recording.")
+                .foregroundStyle(.secondary)
+        case .done:
+            VStack(alignment: .leading, spacing: 12) {
+                FlowLayout(spacing: 4, lineSpacing: 10) {
+                    ForEach(Array(memo.words.enumerated()), id: \.offset) { index, word in
+                        wordView(word, index: index, memo: memo)
+                            .id(index)
+                    }
+                }
+                if memo.words.contains(where: \.isUnclear) {
+                    Label("Underlined words were hard for the iPad to understand. Long-press a word to hear the standard pronunciation.",
+                          systemImage: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func wordView(_ word: TranscriptWord, index: Int, memo: VoiceMemo) -> some View {
+        let isCurrent = index == currentWordIndex
+        return Text(word.text)
+            .font(.title3)
+            .padding(.horizontal, 3)
+            .padding(.vertical, 1)
+            .background(isCurrent ? Color.yellow.opacity(0.55) : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(alignment: .bottom) {
+                if word.isUnclear {
+                    Rectangle()
+                        .fill(Color.orange)
+                        .frame(height: 2)
+                        .offset(y: 1)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                player.playSegment(from: word.start, to: word.end)
+            }
+            .contextMenu {
+                Button {
+                    player.play(from: word.start)
+                } label: {
+                    Label("Play from here", systemImage: "play")
+                }
+                Button {
+                    Speaker.shared.say(word.text, localeID: memo.localeID ?? AppLanguage.german.rawValue)
+                } label: {
+                    Label("Hear the standard pronunciation", systemImage: "speaker.wave.2")
+                }
+                Button {
+                    practiceText = PracticeRequest(text: sentence(around: index, in: memo),
+                                                   language: memo.localeID == AppLanguage.english.rawValue ? .english : .german)
+                } label: {
+                    Label("Practise this sentence", systemImage: "mic.badge.plus")
+                }
+            }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 16) {
+            Button {
+                player.togglePlay()
+            } label: {
+                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                    .font(.system(size: 44))
+            }
+            .buttonStyle(.plain)
+            Text(timeString(player.currentTime)).monospacedDigit()
+            Slider(value: Binding(get: { player.currentTime }, set: { player.seek(to: $0) }),
+                   in: 0...max(player.duration, 0.1))
+            Text(timeString(player.duration)).monospacedDigit()
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    @ToolbarContentBuilder
+    private func toolbar(_ memo: VoiceMemo) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu {
+                ForEach(AppLanguage.allCases) { language in
+                    Button(language.label) {
+                        Task { await memos.transcribe(memoID, language: language) }
+                    }
+                }
+            } label: {
+                Label("Transcribe", systemImage: "text.bubble")
+            }
+            .disabled(memo.status == .transcribing)
+            if !memo.words.isEmpty {
+                Button {
+                    UIPasteboard.general.string = memo.transcript
+                } label: {
+                    Label("Copy text", systemImage: "doc.on.doc")
+                }
+            }
+        }
+    }
+
+    // MARK: Helpers
+
+    private var titleBinding: Binding<String> {
+        Binding(get: { memo?.title ?? "" }, set: { newTitle in memos.update(memoID) { $0.title = newTitle } })
+    }
+
+    /// The word being spoken right now.
+    private var currentWordIndex: Int? {
+        guard let words = memo?.words, !words.isEmpty, player.isPlaying || player.currentTime > 0 else { return nil }
+        let time = player.currentTime
+        var low = 0, high = words.count - 1, found: Int?
+        while low <= high {
+            let mid = (low + high) / 2
+            if words[mid].start <= time {
+                found = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        guard let found, time <= words[found].end + 0.3 else { return nil }
+        return found
+    }
+
+    /// The sentence a word belongs to, for practising.
+    private func sentence(around index: Int, in memo: VoiceMemo) -> String {
+        let words = memo.words.map(\.text)
+        func endsSentence(_ word: String) -> Bool { word.hasSuffix(".") || word.hasSuffix("?") || word.hasSuffix("!") }
+        var start = index
+        while start > 0 && !endsSentence(words[start - 1]) { start -= 1 }
+        var end = index
+        while end < words.count - 1 && !endsSentence(words[end]) { end += 1 }
+        return words[start...end].joined(separator: " ")
+    }
+}
