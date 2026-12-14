@@ -30,7 +30,7 @@ struct ContentView: View {
             RecordSheet { id in selection = .memo(id) }
                 .environmentObject(memos)
         }
-        .sheet(isPresented: $showPractice) { PracticeView().environmentObject(notes) }
+        .sheet(isPresented: $showPractice) { PracticeView().environmentObject(notes).environmentObject(memos) }
         .task {
             // Every couple of minutes, retry notes that waited for the Mac mini.
             while !Task.isCancelled {

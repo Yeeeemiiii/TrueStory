@@ -6,7 +6,7 @@ A personal iPad notebook for Apple Pencil and voice memos, in German and English
 - **Check writing**: the iPad reads your handwriting (Apple Vision, on-device), your Mac mini's AI (Ollama) suggests spelling and grammar fixes, and you approve them first.
 - **Rewrite in my handwriting**: only the corrected words are replaced, written with your own letter samples. Everything else stays your original ink.
 - **Voice memos**: recorded and transcribed on the iPad. Tap any word to hear yourself say it; words light up as the audio plays.
-- **Pronunciation practice**: read a sentence aloud and see which words sounded different from standard German or English. Compare your voice with the iPad's standard voice, word by word.
+- **Pronunciation practice**: read your own memos and notes aloud, sentence by sentence, and see which words sounded different from standard German or English. Compare your voice with the iPad's standard voice, word by word.
 
 Everything is free: no server hosting, no subscriptions, and your notes never leave your own devices.
 
@@ -77,7 +77,7 @@ Tips:
 - **Undo rewrite** (↺) brings back your ink from before the last rewrite.
 - **Text** shows the approved text of the note so you can copy it.
 - **Record a memo**: pick Deutsch, English or Automatic. Automatic transcribes in both and keeps the better one. Tap a word to hear it. Words underlined in orange were hard for the iPad to understand. Long-press any word to hear the standard pronunciation or practise that sentence.
-- **Practise pronunciation**: choose or type a sentence, tap *Hear it said*, then *Record* and read it. Each word turns green (standard), yellow (a bit unclear), orange (sounded like another word) or red (not heard). Tap a word to compare **Standard** and **You**.
+- **Practise pronunciation**: tap *Practise* in a voice memo or note (or *Practise pronunciation* in the sidebar and choose one of your memos or notes). TrueStory splits it into sentences; use *Previous* / *Next* to move through them. Tap *Hear it said*, then *Record* and read the sentence. Each word turns green (standard), yellow (a bit unclear), orange (sounded like another word) or red (not heard). Tap a word to compare **Standard** and **You**.
 
 Your files live in *Files › On My iPad › TrueStory* (Notes, Memos, Handwriting), so you can back them up.
 

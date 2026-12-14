@@ -1,15 +1,60 @@
 import SwiftUI
+import NaturalLanguage
 
-/// Pronunciation practice: read a sentence aloud and see which words sounded different
-/// from standard German or English. Everything runs on the iPad.
+/// Where the practice text comes from.
+struct PracticeSource: Identifiable, Equatable {
+    let id = UUID()
+    var title: String
+    var text: String
+    var language: AppLanguage
+    /// Start at the sentence containing this text, if given.
+    var startSentence: String?
+}
+
+/// Splits a memo transcript or note into short pieces to read aloud.
+enum PracticeText {
+    static func sentences(from text: String) -> [String] {
+        let tokenizer = NLTokenizer(unit: .sentence)
+        let cleaned = text.replacingOccurrences(of: "\n", with: " ")
+        tokenizer.string = cleaned
+        var sentences: [String] = []
+        tokenizer.enumerateTokens(in: cleaned.startIndex..<cleaned.endIndex) { range, _ in
+            let sentence = cleaned[range].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sentence.isEmpty { sentences.append(sentence) }
+            return true
+        }
+        // Speech without punctuation can come out as one huge "sentence": cut it into bites.
+        return sentences.flatMap { sentence -> [String] in
+            let words = WordDiff.words(in: sentence)
+            guard words.count > 20 else { return [sentence] }
+            return stride(from: 0, to: words.count, by: 12).map { start in
+                words[start..<min(start + 12, words.count)].joined(separator: " ")
+            }
+        }
+    }
+
+    /// Deutsch or English for a text, detected on the iPad.
+    static func language(of text: String, code: String?) -> AppLanguage {
+        let detected = code ?? HandwritingRecognizer.detectLanguage(text)
+        return (detected ?? "de").lowercased().hasPrefix("en") ? .english : .german
+    }
+}
+
+/// Pronunciation practice: read your own memos or notes aloud, a sentence at a time, and see
+/// which words sounded different from standard German or English. Everything runs on the iPad.
 struct PracticeView: View {
     @EnvironmentObject private var notes: NoteStore
+    @EnvironmentObject private var memos: MemoStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var recorder = AudioRecorder()
     @StateObject private var player = MemoPlayer()
 
     @State private var language: AppLanguage
+    @State private var sourceTitle: String?
+    @State private var sentences: [String]
+    @State private var sentenceIndex: Int
     @State private var text: String
+    @State private var isLoadingSource = false
     @State private var isChecking = false
     @State private var result: PronunciationResult?
     @State private var selected: PronunciationResult.Item?
@@ -17,10 +62,20 @@ struct PracticeView: View {
 
     private let recordingURL = Storage.directory("Practice").appendingPathComponent("last-attempt.m4a")
 
-    init(initialText: String = "", initialLanguage: AppLanguage = .german) {
-        let language: AppLanguage = initialLanguage == .auto ? .german : initialLanguage
+    /// Opens with your own memo or note, or empty so you can choose one.
+    init(source: PracticeSource? = nil) {
+        let language: AppLanguage = source.map { item -> AppLanguage in item.language == .auto ? .german : item.language } ?? .german
+        let sentences = source.map { PracticeText.sentences(from: $0.text) } ?? []
+        var index = 0
+        if let start = source?.startSentence,
+           let found = sentences.firstIndex(where: { $0.contains(start) || start.contains($0) }) {
+            index = found
+        }
         _language = State(initialValue: language)
-        _text = State(initialValue: initialText.isEmpty ? (PronunciationChecker.practiceSentences[language]?.first ?? "") : initialText)
+        _sourceTitle = State(initialValue: source?.title)
+        _sentences = State(initialValue: sentences)
+        _sentenceIndex = State(initialValue: index)
+        _text = State(initialValue: sentences.isEmpty ? "" : sentences[index])
     }
 
     private var localeID: String { language.rawValue }
@@ -29,46 +84,64 @@ struct PracticeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Picker("Language", selection: $language) {
-                        Text(AppLanguage.german.label).tag(AppLanguage.german)
-                        Text(AppLanguage.english.label).tag(AppLanguage.english)
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(recorder.isRecording)
-
                     GroupBox {
-                        TextField("Type or paste what you want to say", text: $text, axis: .vertical)
-                            .font(.title3)
-                            .lineLimit(2...6)
-                        HStack {
-                            Menu {
-                                Section("Practice sentences") {
-                                    ForEach(PronunciationChecker.practiceSentences[language] ?? [], id: \.self) { sentence in
-                                        Button(sentence) { text = sentence; result = nil }
-                                    }
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                sourceMenu
+                                if isLoadingSource {
+                                    ProgressView()
+                                    Text("Reading your handwriting…").foregroundStyle(.secondary)
                                 }
-                                let noteTexts = notes.notes.compactMap(\.text).filter { !$0.isEmpty }.prefix(10)
-                                if !noteTexts.isEmpty {
-                                    Section("From your notes") {
-                                        ForEach(Array(noteTexts), id: \.self) { noteText in
-                                            Button(String(noteText.prefix(60))) { text = noteText; result = nil }
+                                Spacer()
+                                Picker("Language", selection: $language) {
+                                    Text(AppLanguage.german.label).tag(AppLanguage.german)
+                                    Text(AppLanguage.english.label).tag(AppLanguage.english)
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(maxWidth: 260)
+                                .disabled(recorder.isRecording)
+                            }
+
+                            if sentences.isEmpty && text.isEmpty {
+                                Text("Choose one of your voice memos or notes above. TrueStory splits it into sentences so you can practise them one by one.")
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                TextField("What you'll say", text: $text, axis: .vertical)
+                                    .font(.title3)
+                                    .lineLimit(1...6)
+                                HStack {
+                                    if sentences.count > 1 {
+                                        Button {
+                                            goToSentence(sentenceIndex - 1)
+                                        } label: {
+                                            Label("Previous", systemImage: "chevron.left")
                                         }
+                                        .disabled(sentenceIndex == 0 || recorder.isRecording)
+                                        Text("Sentence \(sentenceIndex + 1) of \(sentences.count)")
+                                            .monospacedDigit()
+                                            .foregroundStyle(.secondary)
+                                        Button {
+                                            goToSentence(sentenceIndex + 1)
+                                        } label: {
+                                            Label("Next", systemImage: "chevron.right")
+                                                .labelStyle(.titleAndIcon)
+                                        }
+                                        .disabled(sentenceIndex >= sentences.count - 1 || recorder.isRecording)
                                     }
+                                    Spacer()
+                                    Button {
+                                        Speaker.shared.say(text, localeID: localeID)
+                                    } label: {
+                                        Label("Hear it said", systemImage: "speaker.wave.2")
+                                    }
+                                    .disabled(text.isEmpty)
                                 }
-                            } label: {
-                                Label("Choose text", systemImage: "text.book.closed")
+                                .buttonStyle(.bordered)
                             }
-                            Spacer()
-                            Button {
-                                Speaker.shared.say(text, localeID: localeID)
-                            } label: {
-                                Label("Hear it said", systemImage: "speaker.wave.2")
-                            }
-                            .disabled(text.isEmpty)
                         }
-                        .padding(.top, 6)
                     } label: {
-                        Text("1. What you'll say")
+                        Text(sourceTitle.map { "1. What you'll say · \($0)" } ?? "1. What you'll say")
+                            .lineLimit(1)
                     }
 
                     GroupBox("2. Read it aloud") {
@@ -102,6 +175,15 @@ struct PracticeView: View {
 
                     if let result {
                         resultView(result)
+                        if sentenceIndex < sentences.count - 1 {
+                            Button {
+                                goToSentence(sentenceIndex + 1)
+                            } label: {
+                                Label("Next sentence", systemImage: "arrow.right.circle.fill")
+                                    .font(.title3)
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
                     }
                 }
                 .padding(24)
@@ -116,14 +198,88 @@ struct PracticeView: View {
                     }
                 }
             }
-            .onChange(of: language) { _, newLanguage in
+            .onChange(of: language) { _, _ in
                 result = nil
-                if let first = PronunciationChecker.practiceSentences[newLanguage]?.first,
-                   PronunciationChecker.practiceSentences.values.flatMap({ $0 }).contains(text) {
-                    text = first
-                }
+                selected = nil
             }
         }
+    }
+
+    /// Pick your own memo or note (or a built-in sentence) to practise with.
+    private var sourceMenu: some View {
+        Menu {
+            let spokenMemos = memos.memos.filter { !$0.words.isEmpty }
+            Section("Your voice memos") {
+                if spokenMemos.isEmpty {
+                    Text("No transcribed memos yet")
+                }
+                ForEach(spokenMemos) { memo in
+                    Button(memo.title) {
+                        use(PracticeSource(title: memo.title, text: memo.transcript,
+                                           language: PracticeText.language(of: memo.transcript, code: memo.localeID)))
+                    }
+                }
+            }
+            let writtenNotes = notes.notes.filter { !$0.drawing.strokes.isEmpty || !($0.text ?? "").isEmpty }
+            Section("Your notes") {
+                if writtenNotes.isEmpty {
+                    Text("No notes with writing yet")
+                }
+                ForEach(writtenNotes) { note in
+                    Button(note.title) {
+                        Task { await useNote(note) }
+                    }
+                }
+            }
+            Section("Practice sentences") {
+                ForEach(PronunciationChecker.practiceSentences[language] ?? [], id: \.self) { sentence in
+                    Button(sentence) {
+                        use(PracticeSource(title: "Practice sentence", text: sentence, language: language))
+                    }
+                }
+            }
+        } label: {
+            Label(sourceTitle == nil ? "Choose a memo or note" : "Change", systemImage: "text.book.closed")
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(recorder.isRecording || isLoadingSource)
+    }
+
+    private func use(_ source: PracticeSource) {
+        let pieces = PracticeText.sentences(from: source.text)
+        guard !pieces.isEmpty else {
+            errorMessage = "There's no text in “\(source.title)” to practise yet."
+            return
+        }
+        errorMessage = nil
+        sourceTitle = source.title
+        language = source.language == .auto ? language : source.language
+        sentences = pieces
+        goToSentence(0)
+    }
+
+    /// Notes use their approved text, or else the handwriting is read on the spot.
+    private func useNote(_ note: Note) async {
+        if let text = note.text, !text.isEmpty {
+            use(PracticeSource(title: note.title, text: text, language: PracticeText.language(of: text, code: note.language)))
+            return
+        }
+        isLoadingSource = true
+        defer { isLoadingSource = false }
+        do {
+            let page = try await HandwritingRecognizer.recognize(note.drawing)
+            use(PracticeSource(title: note.title, text: page.text, language: PracticeText.language(of: page.text, code: nil)))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func goToSentence(_ index: Int) {
+        guard !sentences.isEmpty else { return }
+        sentenceIndex = min(max(index, 0), sentences.count - 1)
+        text = sentences[sentenceIndex]
+        result = nil
+        selected = nil
     }
 
     @ViewBuilder

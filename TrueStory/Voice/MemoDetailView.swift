@@ -7,13 +7,7 @@ struct MemoDetailView: View {
     @EnvironmentObject private var memos: MemoStore
     @EnvironmentObject private var notes: NoteStore
     @StateObject private var player = MemoPlayer()
-    @State private var practiceText: PracticeRequest?
-
-    struct PracticeRequest: Identifiable {
-        let id = UUID()
-        var text: String
-        var language: AppLanguage
-    }
+    @State private var practiceSource: PracticeSource?
 
     private var memo: VoiceMemo? { memos.memo(id: memoID) }
 
@@ -45,9 +39,10 @@ struct MemoDetailView: View {
                 .toolbar { toolbar(memo) }
                 .onAppear { player.load(memos.audioURL(for: memoID)) }
                 .onDisappear { player.pause() }
-                .sheet(item: $practiceText) { request in
-                    PracticeView(initialText: request.text, initialLanguage: request.language)
+                .sheet(item: $practiceSource) { source in
+                    PracticeView(source: source)
                         .environmentObject(notes)
+                        .environmentObject(memos)
                 }
             } else {
                 ContentUnavailableView("Memo not found", systemImage: "waveform")
@@ -137,8 +132,7 @@ struct MemoDetailView: View {
                     Label("Hear the standard pronunciation", systemImage: "speaker.wave.2")
                 }
                 Button {
-                    practiceText = PracticeRequest(text: sentence(around: index, in: memo),
-                                                   language: memo.localeID == AppLanguage.english.rawValue ? .english : .german)
+                    practiceSource = makePracticeSource(for: memo, startingAt: sentence(around: index, in: memo))
                 } label: {
                     Label("Practise this sentence", systemImage: "mic.badge.plus")
                 }
@@ -179,6 +173,11 @@ struct MemoDetailView: View {
             .disabled(memo.status == .transcribing)
             if !memo.words.isEmpty {
                 Button {
+                    practiceSource = makePracticeSource(for: memo, startingAt: nil)
+                } label: {
+                    Label("Practise", systemImage: "waveform.and.mic")
+                }
+                Button {
                     UIPasteboard.general.string = memo.transcript
                 } label: {
                     Label("Copy text", systemImage: "doc.on.doc")
@@ -188,6 +187,12 @@ struct MemoDetailView: View {
     }
 
     // MARK: Helpers
+
+    private func makePracticeSource(for memo: VoiceMemo, startingAt sentence: String?) -> PracticeSource {
+        PracticeSource(title: memo.title, text: memo.transcript,
+                       language: PracticeText.language(of: memo.transcript, code: memo.localeID),
+                       startSentence: sentence)
+    }
 
     private var titleBinding: Binding<String> {
         Binding(get: { memo?.title ?? "" }, set: { newTitle in memos.update(memoID) { $0.title = newTitle } })

@@ -7,6 +7,7 @@ struct NoteEditorView: View {
 
     @EnvironmentObject private var store: NoteStore
     @EnvironmentObject private var glyphs: GlyphStore
+    @EnvironmentObject private var memos: MemoStore
     @AppStorage(SettingsKeys.pencilOnly) private var pencilOnly = true
     @State private var drawing = PKDrawing()
     @State private var loaded = false
@@ -14,6 +15,8 @@ struct NoteEditorView: View {
     @State private var review: ReviewModel?
     @State private var errorMessage: String?
     @State private var showText = false
+    @State private var practiceSource: PracticeSource?
+    @State private var isPreparingPractice = false
 
     private var note: Note? { store.note(id: noteID) }
 
@@ -51,6 +54,16 @@ struct NoteEditorView: View {
                     Label("Text", systemImage: "doc.plaintext")
                 }
                 Button {
+                    Task { await preparePractice() }
+                } label: {
+                    if isPreparingPractice {
+                        ProgressView()
+                    } else {
+                        Label("Practise", systemImage: "waveform.and.mic")
+                    }
+                }
+                .disabled(isPreparingPractice || (drawing.strokes.isEmpty && (note?.text ?? "").isEmpty))
+                Button {
                     Task { await check() }
                 } label: {
                     if isChecking {
@@ -72,6 +85,11 @@ struct NoteEditorView: View {
                 approve(text: text, language: language, newDrawing: newDrawing)
             }
             .environmentObject(glyphs)
+        }
+        .sheet(item: $practiceSource) { source in
+            PracticeView(source: source)
+                .environmentObject(store)
+                .environmentObject(memos)
         }
         .sheet(isPresented: $showText) {
             NoteTextSheet(note: note)
@@ -176,6 +194,29 @@ struct NoteEditorView: View {
         }
         if let newDrawing {
             drawing = newDrawing
+        }
+    }
+
+    /// Practise reading this note aloud: its approved text, or the handwriting read on the spot.
+    private func preparePractice() async {
+        guard let note else { return }
+        if let text = note.text, !text.isEmpty {
+            practiceSource = PracticeSource(title: note.title, text: text,
+                                            language: PracticeText.language(of: text, code: note.language))
+            return
+        }
+        isPreparingPractice = true
+        defer { isPreparingPractice = false }
+        do {
+            let page = try await HandwritingRecognizer.recognize(drawing)
+            guard !page.isEmpty else {
+                errorMessage = "TrueStory couldn't find any writing to practise on this page."
+                return
+            }
+            practiceSource = PracticeSource(title: note.title, text: page.text,
+                                            language: PracticeText.language(of: page.text, code: nil))
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
