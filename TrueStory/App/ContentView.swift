@@ -54,7 +54,7 @@ struct ContentView: View {
                     } label: {
                         Label("Teach TrueStory your handwriting so it can rewrite corrections for you.",
                               systemImage: "hand.draw")
-                            .font(.callout)
+                            .font(.app(.callout))
                     }
                 }
             }
@@ -72,7 +72,7 @@ struct ContentView: View {
                                     Image(systemName: "clock").foregroundStyle(.orange)
                                 }
                             }
-                            .font(.caption)
+                            .font(.app(.caption))
                             .foregroundStyle(.secondary)
                         }
                     }
@@ -98,7 +98,7 @@ struct ContentView: View {
                                     ProgressView().controlSize(.mini)
                                 }
                             }
-                            .font(.caption)
+                            .font(.app(.caption))
                             .foregroundStyle(.secondary)
                         }
                     }

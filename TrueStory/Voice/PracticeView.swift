@@ -107,7 +107,7 @@ struct PracticeView: View {
                                     .foregroundStyle(.secondary)
                             } else {
                                 TextField("What you'll say", text: $text, axis: .vertical)
-                                    .font(.title3)
+                                    .font(.app(.title3))
                                     .lineLimit(1...6)
                                 HStack {
                                     if sentences.count > 1 {
@@ -151,7 +151,7 @@ struct PracticeView: View {
                             } label: {
                                 Label(recorder.isRecording ? "Stop" : "Record",
                                       systemImage: recorder.isRecording ? "stop.circle.fill" : "mic.circle.fill")
-                                    .font(.title2)
+                                    .font(.app(.title2))
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.red)
@@ -180,7 +180,7 @@ struct PracticeView: View {
                                 goToSentence(sentenceIndex + 1)
                             } label: {
                                 Label("Next sentence", systemImage: "arrow.right.circle.fill")
-                                    .font(.title3)
+                                    .font(.app(.title3))
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -203,6 +203,7 @@ struct PracticeView: View {
                 selected = nil
             }
         }
+        .appStyle()
     }
 
     /// Pick your own memo or note (or a built-in sentence) to practise with.
@@ -287,14 +288,14 @@ struct PracticeView: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 14) {
                 Text("\(result.clearCount) of \(result.items.count) words sounded standard")
-                    .font(.headline)
+                    .font(.app(.headline))
                 FlowLayout(spacing: 8, lineSpacing: 10) {
                     ForEach(result.items) { item in
                         Button {
                             selected = item
                         } label: {
                             Text(item.expected)
-                                .font(.title3)
+                                .font(.app(.title3))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .background(color(for: item.verdict).opacity(0.2), in: Capsule())
@@ -309,7 +310,7 @@ struct PracticeView: View {
                     legend("Sounded different", .orange)
                     legend("Not heard", .red)
                 }
-                .font(.caption)
+                .font(.app(.caption))
 
                 if let item = selected {
                     Divider()
@@ -320,7 +321,7 @@ struct PracticeView: View {
                 }
 
                 Text("This is based on what the iPad's speech recognition understood, so it catches words that sound clearly different, not every small accent detail.")
-                    .font(.footnote)
+                    .font(.app(.footnote))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -16,7 +16,7 @@ struct CalibrationView: View {
         List {
             Section {
                 Text("Write each letter three times, the way you normally write. TrueStory uses these to rewrite corrected words in your own handwriting. Start with the small letters; you can come back for the rest any time.")
-                    .font(.callout)
+                    .font(.app(.callout))
                     .foregroundStyle(.secondary)
                 ProgressView(value: Double(glyphs.library.completedCount), total: Double(GlyphLibrary.allCharacters.count)) {
                     Text("\(glyphs.library.completedCount) of \(GlyphLibrary.allCharacters.count) done")
@@ -38,14 +38,14 @@ struct CalibrationView: View {
                             } label: {
                                 let done = glyphs.library.hasSamples(for: character)
                                 Text(String(character))
-                                    .font(.title2.weight(.medium))
+                                    .font(.app(.title2, weight: .medium))
                                     .frame(maxWidth: .infinity, minHeight: 48)
                                     .background(done ? Color.green.opacity(0.18) : Color.secondary.opacity(0.1),
                                                 in: RoundedRectangle(cornerRadius: 10))
                                     .overlay(alignment: .topTrailing) {
                                         if done {
                                             Image(systemName: "checkmark.circle.fill")
-                                                .font(.caption)
+                                                .font(.app(.caption))
                                                 .foregroundStyle(.green)
                                                 .padding(3)
                                         }
@@ -106,7 +106,7 @@ struct CalibrationWriterView: View {
         NavigationStack {
             VStack(spacing: 24) {
                 Text("Write  \(String(character))  once in each box")
-                    .font(.largeTitle.weight(.semibold))
+                    .font(.app(.largeTitle, weight: .bold))
                 Text(hint)
                     .foregroundStyle(.secondary)
 
@@ -150,6 +150,7 @@ struct CalibrationWriterView: View {
                 }
             }
         }
+        .appStyle()
     }
 
     private var hint: String {

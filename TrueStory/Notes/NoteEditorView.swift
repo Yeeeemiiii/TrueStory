@@ -28,7 +28,7 @@ struct NoteEditorView: View {
                 .overlay(alignment: .top) {
                     if drawing.strokes.isEmpty {
                         Text(pencilOnly ? "Write anywhere on this page with your Apple Pencil" : "Write anywhere on this page")
-                            .font(.title3)
+                            .font(.app(.title3))
                             .foregroundStyle(.gray.opacity(0.6))
                             .padding(.top, 40)
                             .allowsHitTesting(false)
@@ -121,7 +121,7 @@ struct NoteEditorView: View {
 
     private func banner(_ text: String, icon: String, color: Color) -> some View {
         Label(text, systemImage: icon)
-            .font(.callout.weight(.medium))
+            .font(.app(.callout, weight: .semibold))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal)
             .padding(.vertical, 10)
@@ -267,5 +267,6 @@ private struct NoteTextSheet: View {
                 }
             }
         }
+        .appStyle()
     }
 }

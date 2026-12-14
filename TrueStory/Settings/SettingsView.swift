@@ -47,7 +47,7 @@ struct SettingsView: View {
                         }
                     }
                     if let testResult {
-                        Text(testResult).font(.callout).foregroundStyle(.secondary)
+                        Text(testResult).font(.app(.callout)).foregroundStyle(.secondary)
                     }
                 } header: {
                     Text("AI correction")
@@ -58,7 +58,7 @@ struct SettingsView: View {
                 Section("Writing") {
                     Toggle("Draw only with Apple Pencil", isOn: $pencilOnly)
                     Text("When on, your finger scrolls the page instead of drawing.")
-                        .font(.footnote)
+                        .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                 }
 
@@ -71,7 +71,7 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
                     Text("Notes, recordings and handwriting samples are stored only on this iPad (Files › On My iPad › TrueStory).")
-                        .font(.footnote)
+                        .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -81,6 +81,7 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .appStyle()
     }
 
     private func test() async {

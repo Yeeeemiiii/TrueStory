@@ -61,7 +61,7 @@ struct MemoDetailView: View {
             }
             Spacer()
         }
-        .font(.callout)
+        .font(.app(.callout))
         .foregroundStyle(.secondary)
     }
 
@@ -94,7 +94,7 @@ struct MemoDetailView: View {
                 if memo.words.contains(where: \.isUnclear) {
                     Label("Underlined words were hard for the iPad to understand. Long-press a word to hear the standard pronunciation.",
                           systemImage: "info.circle")
-                        .font(.footnote)
+                        .font(.app(.footnote))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -104,7 +104,7 @@ struct MemoDetailView: View {
     private func wordView(_ word: TranscriptWord, index: Int, memo: VoiceMemo) -> some View {
         let isCurrent = index == currentWordIndex
         return Text(word.text)
-            .font(.title3)
+            .font(.app(.title3))
             .padding(.horizontal, 3)
             .padding(.vertical, 1)
             .background(isCurrent ? Color.yellow.opacity(0.55) : Color.clear, in: RoundedRectangle(cornerRadius: 4))

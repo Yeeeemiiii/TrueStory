@@ -46,7 +46,7 @@ struct ReviewSheet: View {
                         Text(changes.isEmpty ? "No mistakes found" : "\(changes.count) change(s)")
                             .foregroundStyle(changes.isEmpty ? .green : .orange)
                     }
-                    .font(.headline)
+                    .font(.app(.headline))
 
                     GroupBox("What TrueStory read") {
                         Text(originalAttributed)
@@ -69,7 +69,7 @@ struct ReviewSheet: View {
                             Text("Suggestion")
                             Spacer()
                             Button(isEditing ? "Done editing" : "Edit") { isEditing.toggle() }
-                                .font(.callout)
+                                .font(.app(.callout))
                         }
                     }
 
@@ -89,7 +89,7 @@ struct ReviewSheet: View {
                         onApprove(editedText, model.language, newDrawing)
                         dismiss()
                     }
-                    .bold()
+                    .font(.app(.body, weight: .bold))
                 }
             }
             .task(id: "\(editedText)|\(seed)|\(rewriteInk)") {
@@ -98,6 +98,7 @@ struct ReviewSheet: View {
                 updatePreview()
             }
         }
+        .appStyle()
     }
 
     @ViewBuilder
@@ -124,7 +125,7 @@ struct ReviewSheet: View {
                             Label("Missing letters: \(String(preview.missingCharacters.sorted())). Words with them keep your original ink. Add them in Settings › Your handwriting.",
                                   systemImage: "exclamationmark.triangle")
                                 .foregroundStyle(.orange)
-                                .font(.callout)
+                                .font(.app(.callout))
                         }
                         Button {
                             seed = UInt64.random(in: 1...UInt64.max)
@@ -187,7 +188,7 @@ struct ReviewSheet: View {
                 var piece = AttributedString(word)
                 if changed.contains(index) {
                     piece.foregroundColor = .green
-                    piece.font = .body.bold()
+                    piece.font = .app(.body, weight: .bold)
                 }
                 output += piece
                 index += 1

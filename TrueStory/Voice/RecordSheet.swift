@@ -22,7 +22,7 @@ struct RecordSheet: View {
                 .disabled(recorder.isRecording)
 
                 Text(timeString(recorder.elapsed))
-                    .font(.system(size: 56, weight: .light, design: .rounded).monospacedDigit())
+                    .font(.app(size: 56, weight: .light, relativeTo: .largeTitle).monospacedDigit())
 
                 LevelMeter(level: recorder.level)
                     .frame(width: 260, height: 10)
@@ -65,6 +65,7 @@ struct RecordSheet: View {
             }
             .interactiveDismissDisabled(recorder.isRecording)
         }
+        .appStyle()
     }
 
     private func toggle() async {
