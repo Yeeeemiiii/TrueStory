@@ -21,6 +21,16 @@ struct NoteEditorView: View {
         VStack(spacing: 0) {
             statusBanner
             CanvasView(drawing: $drawing, pencilOnly: pencilOnly)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .top) {
+                    if drawing.strokes.isEmpty {
+                        Text(pencilOnly ? "Write anywhere on this page with your Apple Pencil" : "Write anywhere on this page")
+                            .font(.title3)
+                            .foregroundStyle(.gray.opacity(0.6))
+                            .padding(.top, 40)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .ignoresSafeArea(.container, edges: .bottom)
         }
         .navigationTitle(titleBinding)
