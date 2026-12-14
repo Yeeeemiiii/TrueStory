@@ -9,6 +9,8 @@ struct PracticeSource: Identifiable, Equatable {
     var language: AppLanguage
     /// Start at the sentence containing this text, if given.
     var startSentence: String?
+    /// For Yoruba memos: the memo itself is the reference recording for its text.
+    var referenceAudio: URL?
 }
 
 /// Splits a memo transcript or note into short pieces to read aloud.
@@ -35,8 +37,16 @@ enum PracticeText {
 
     /// Deutsch or English for a text, detected on the iPad.
     static func language(of text: String, code: String?) -> AppLanguage {
-        let detected = code ?? HandwritingRecognizer.detectLanguage(text)
-        return (detected ?? "de").lowercased().hasPrefix("en") ? .english : .german
+        AppLanguage.from(code: code) ?? AppLanguage.detect(in: text) ?? .german
+    }
+
+    /// A Yoruba memo is practised as one piece, because the whole recording is its reference.
+    static func pieces(for source: PracticeSource) -> [String] {
+        if source.referenceAudio != nil {
+            let whole = source.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return whole.isEmpty ? [] : [whole]
+        }
+        return sentences(from: source.text)
     }
 }
 
@@ -45,6 +55,7 @@ enum PracticeText {
 struct PracticeView: View {
     @EnvironmentObject private var notes: NoteStore
     @EnvironmentObject private var memos: MemoStore
+    @EnvironmentObject private var references: YorubaReferenceStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var recorder = AudioRecorder()
     @StateObject private var player = MemoPlayer()
@@ -59,13 +70,18 @@ struct PracticeView: View {
     @State private var result: PronunciationResult?
     @State private var selected: PronunciationResult.Item?
     @State private var errorMessage: String?
+    // Yoruba: your own recordings are the reference, and tones are compared as pitch lines.
+    @State private var memoReference: URL?
+    @State private var memoReferenceText: String?
+    @State private var toneResult: ToneComparison?
+    @State private var isRecordingReference = false
 
     private let recordingURL = Storage.directory("Practice").appendingPathComponent("last-attempt.m4a")
 
     /// Opens with your own memo or note, or empty so you can choose one.
     init(source: PracticeSource? = nil) {
         let language: AppLanguage = source.map { item -> AppLanguage in item.language == .auto ? .german : item.language } ?? .german
-        let sentences = source.map { PracticeText.sentences(from: $0.text) } ?? []
+        let sentences = source.map { PracticeText.pieces(for: $0) } ?? []
         var index = 0
         if let start = source?.startSentence,
            let found = sentences.firstIndex(where: { $0.contains(start) || start.contains($0) }) {
@@ -76,6 +92,17 @@ struct PracticeView: View {
         _sentences = State(initialValue: sentences)
         _sentenceIndex = State(initialValue: index)
         _text = State(initialValue: sentences.isEmpty ? "" : sentences[index])
+        _memoReference = State(initialValue: source?.referenceAudio)
+        _memoReferenceText = State(initialValue: source?.referenceAudio == nil ? nil : sentences.first)
+    }
+
+    private var isYoruba: Bool { language == .yoruba }
+
+    /// Your reference recording for the current text (Yoruba).
+    private var referenceURL: URL? {
+        if let memoReference, memoReferenceText == text { return memoReference }
+        if let recording = references.recording(for: text) { return references.audioURL(for: recording) }
+        return nil
     }
 
     private var localeID: String { language.rawValue }
@@ -96,9 +123,10 @@ struct PracticeView: View {
                                 Picker("Language", selection: $language) {
                                     Text(AppLanguage.german.label).tag(AppLanguage.german)
                                     Text(AppLanguage.english.label).tag(AppLanguage.english)
+                                    Text(AppLanguage.yoruba.label).tag(AppLanguage.yoruba)
                                 }
                                 .pickerStyle(.segmented)
-                                .frame(maxWidth: 260)
+                                .frame(maxWidth: 340)
                                 .disabled(recorder.isRecording)
                             }
 
@@ -130,13 +158,16 @@ struct PracticeView: View {
                                     }
                                     Spacer()
                                     Button {
-                                        Speaker.shared.say(text, localeID: localeID)
+                                        hearItSaid()
                                     } label: {
                                         Label("Hear it said", systemImage: "speaker.wave.2")
                                     }
-                                    .disabled(text.isEmpty)
+                                    .disabled(text.isEmpty || (isYoruba && referenceURL == nil))
                                 }
                                 .buttonStyle(.bordered)
+                                if isYoruba {
+                                    yorubaReferenceRow
+                                }
                             }
                         }
                     } label: {
@@ -155,9 +186,9 @@ struct PracticeView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(.red)
-                            .disabled(text.isEmpty || isChecking)
+                            .disabled(text.isEmpty || isChecking || isRecordingReference || (isYoruba && referenceURL == nil))
 
-                            if recorder.isRecording {
+                            if recorder.isRecording && !isRecordingReference {
                                 LevelMeter(level: recorder.level).frame(width: 160, height: 8)
                                 Text(timeString(recorder.elapsed)).monospacedDigit()
                             } else if isChecking {
@@ -171,6 +202,19 @@ struct PracticeView: View {
 
                     if let errorMessage {
                         Text(errorMessage).foregroundStyle(.red)
+                    }
+
+                    if let toneResult {
+                        toneResultView(toneResult)
+                        if sentenceIndex < sentences.count - 1 {
+                            Button {
+                                goToSentence(sentenceIndex + 1)
+                            } label: {
+                                Label("Next sentence", systemImage: "arrow.right.circle.fill")
+                                    .font(.app(.title3))
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
                     }
 
                     if let result {
@@ -201,6 +245,7 @@ struct PracticeView: View {
             .onChange(of: language) { _, _ in
                 result = nil
                 selected = nil
+                toneResult = nil
             }
         }
         .appStyle()
@@ -209,15 +254,16 @@ struct PracticeView: View {
     /// Pick your own memo or note (or a built-in sentence) to practise with.
     private var sourceMenu: some View {
         Menu {
-            let spokenMemos = memos.memos.filter { !$0.words.isEmpty }
+            let spokenMemos = memos.memos.filter { !$0.text.isEmpty }
             Section("Your voice memos") {
                 if spokenMemos.isEmpty {
-                    Text("No transcribed memos yet")
+                    Text("No memos with text yet")
                 }
                 ForEach(spokenMemos) { memo in
                     Button(memo.title) {
-                        use(PracticeSource(title: memo.title, text: memo.transcript,
-                                           language: PracticeText.language(of: memo.transcript, code: memo.localeID)))
+                        use(PracticeSource(title: memo.title, text: memo.text,
+                                           language: PracticeText.language(of: memo.text, code: memo.localeID),
+                                           referenceAudio: memo.isYoruba ? memos.audioURL(for: memo.id) : nil))
                     }
                 }
             }
@@ -247,7 +293,7 @@ struct PracticeView: View {
     }
 
     private func use(_ source: PracticeSource) {
-        let pieces = PracticeText.sentences(from: source.text)
+        let pieces = PracticeText.pieces(for: source)
         guard !pieces.isEmpty else {
             errorMessage = "There's no text in “\(source.title)” to practise yet."
             return
@@ -255,6 +301,8 @@ struct PracticeView: View {
         errorMessage = nil
         sourceTitle = source.title
         language = source.language == .auto ? language : source.language
+        memoReference = source.referenceAudio
+        memoReferenceText = source.referenceAudio == nil ? nil : pieces.first
         sentences = pieces
         goToSentence(0)
     }
@@ -281,6 +329,7 @@ struct PracticeView: View {
         text = sentences[sentenceIndex]
         result = nil
         selected = nil
+        toneResult = nil
     }
 
     @ViewBuilder
@@ -385,6 +434,10 @@ struct PracticeView: View {
             recorder.stop()
             isChecking = true
             defer { isChecking = false }
+            if isYoruba {
+                await compareTones()
+                return
+            }
             do {
                 let transcript = try await Transcriber.transcribe(url: recordingURL, language: language)
                 result = PronunciationChecker.compare(expected: text, heard: transcript.words)
@@ -395,12 +448,193 @@ struct PracticeView: View {
         } else {
             result = nil
             selected = nil
+            toneResult = nil
             player.unload()
             try? FileManager.default.removeItem(at: recordingURL)
             do {
                 try await recorder.start(to: recordingURL)
             } catch {
                 errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: Yoruba
+
+    private func hearItSaid() {
+        if isYoruba {
+            if let url = referenceURL { play(url) }
+        } else {
+            Speaker.shared.say(text, localeID: localeID)
+        }
+    }
+
+    private func play(_ url: URL, from start: TimeInterval? = nil, to end: TimeInterval? = nil) {
+        player.unload()
+        player.load(url)
+        if let start, let end {
+            player.playSegment(from: start, to: end)
+        } else {
+            player.play(from: 0)
+        }
+    }
+
+    /// Apple has no Yoruba voice, so you record the reference once and "Hear it said" plays it.
+    @ViewBuilder
+    private var yorubaReferenceRow: some View {
+        HStack(spacing: 12) {
+            if isRecordingReference {
+                LevelMeter(level: recorder.level).frame(width: 120, height: 8)
+                Text(timeString(recorder.elapsed)).monospacedDigit()
+                Button {
+                    Task { await toggleReferenceRecording() }
+                } label: {
+                    Label("Stop", systemImage: "stop.circle.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+            } else if referenceURL != nil {
+                Label(memoReference != nil && memoReferenceText == text ? "Reference: this memo's recording" : "Reference: your recording",
+                      systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+                Spacer()
+                if memoReference == nil || memoReferenceText != text {
+                    Button("Record again") { Task { await toggleReferenceRecording() } }
+                        .buttonStyle(.bordered)
+                        .disabled(recorder.isRecording)
+                }
+            } else {
+                Label("Record how it should sound once. It becomes the reference for “Hear it said” and for comparing your tones.",
+                      systemImage: "info.circle")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    Task { await toggleReferenceRecording() }
+                } label: {
+                    Label("Record reference", systemImage: "mic.badge.plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(recorder.isRecording || text.isEmpty)
+            }
+        }
+    }
+
+    private func toggleReferenceRecording() async {
+        errorMessage = nil
+        if recorder.isRecording {
+            recorder.stop()
+            isRecordingReference = false
+            if references.saveDraft(for: text) == nil {
+                errorMessage = "The reference recording couldn't be saved."
+            }
+        } else {
+            toneResult = nil
+            player.unload()
+            try? FileManager.default.removeItem(at: references.draftURL)
+            do {
+                try await recorder.start(to: references.draftURL)
+                isRecordingReference = true
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func compareTones() async {
+        guard let referenceURL else {
+            errorMessage = "Record a reference first."
+            return
+        }
+        do {
+            async let referenceTrack = PitchAnalyzer.track(of: referenceURL)
+            async let attemptTrack = PitchAnalyzer.track(of: recordingURL)
+            let (reference, attempt) = try await (referenceTrack, attemptTrack)
+            guard attempt.hasVoice else {
+                errorMessage = "No voice was heard in your attempt. Try again a little louder."
+                return
+            }
+            toneResult = PitchAnalyzer.compare(reference: reference, attempt: attempt)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private func toneResultView(_ comparison: ToneComparison) -> some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 14) {
+                if let match = comparison.match {
+                    Text("Tone shape match: \(Int((match * 100).rounded()))%")
+                        .font(.app(.headline))
+                } else {
+                    Text("Not enough voice to compare. Try again, a little slower and louder.")
+                        .font(.app(.headline))
+                }
+                ToneChart(comparison: comparison)
+                    .frame(height: 240)
+                HStack(spacing: 16) {
+                    legend("Reference", .accentColor)
+                    legend("You", .orange)
+                    Spacer()
+                    Button {
+                        if let referenceURL { play(referenceURL) }
+                    } label: {
+                        Label("Reference", systemImage: "speaker.wave.2.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    Button {
+                        play(recordingURL)
+                    } label: {
+                        Label("You", systemImage: "person.wave.2.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.app(.callout))
+                Text("The lines show how your voice rises and falls. Where your orange line goes up or down differently from the reference, that tone sounded different. Listen to both and try again. The match is a rough guide, not a grade.")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text("3. How your tones compare")
+        }
+    }
+}
+
+/// Draws the reference and your attempt as two pitch lines, high tones at the top.
+struct ToneChart: View {
+    var comparison: ToneComparison
+    private let range: Double = 8 // semitones above and below your usual pitch
+
+    var body: some View {
+        Canvas { context, size in
+            let range = self.range
+            let height = size.height
+            let y: (Double) -> CGFloat = { semitones in
+                let clamped = max(-range, min(range, semitones))
+                return height * CGFloat(0.5 - clamped / (2 * range))
+            }
+            let guides: [(String, Double)] = [("High", 4), ("Mid", 0), ("Low", -4)]
+            for (name, value) in guides {
+                var path = Path()
+                path.move(to: CGPoint(x: 44, y: y(value)))
+                path.addLine(to: CGPoint(x: size.width, y: y(value)))
+                context.stroke(path, with: .color(.secondary.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                context.draw(Text(name).font(.app(.caption)).foregroundStyle(.secondary),
+                             at: CGPoint(x: 20, y: y(value)))
+            }
+            let lines: [([Double?], Color)] = [(comparison.reference, .accentColor), (comparison.attempt, .orange)]
+            for (values, color) in lines where values.count > 1 {
+                let width = size.width - 52
+                var path = Path()
+                var drawing = false
+                for (index, value) in values.enumerated() {
+                    guard let value else { drawing = false; continue }
+                    let point = CGPoint(x: 48 + width * CGFloat(index) / CGFloat(values.count - 1), y: y(value))
+                    if drawing { path.addLine(to: point) } else { path.move(to: point); drawing = true }
+                }
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
             }
         }
     }

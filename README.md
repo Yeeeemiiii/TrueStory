@@ -8,6 +8,8 @@ A personal iPad notebook for Apple Pencil and voice memos, in German and English
 - **Voice memos**: recorded and transcribed on the iPad. Tap any word to hear yourself say it; words light up as the audio plays.
 - **Pronunciation practice**: read your own memos and notes aloud, sentence by sentence, and see which words sounded different from standard German or English. Compare your voice with the iPad's standard voice, word by word.
 
+- **Yorùbá** (alongside German and English): your own recordings are the voice. Record a reference once, then practise and compare the pitch line of your tones with it. Yoruba memos keep the recording and you type the text, because Apple can't recognize or speak Yoruba yet. Your handwriting samples include ẹ ọ ṣ and the tone marks, so rewrites can write any tone-marked word.
+
 Everything is free: no server hosting, no subscriptions, and your notes never leave your own devices.
 
 ---
@@ -65,6 +67,8 @@ Keep the Mac mini awake for this (*System Settings › Energy › Prevent automa
 
 *Settings › Your handwriting.* Write each letter three times in the boxes, sitting on the blue baseline. Start with the small letters, which is enough to try it out. Then add capitals, ä ö ü ß, numbers and punctuation.
 
+For Yoruba, also do the *Yoruba letters* (ẹ ọ ṣ and capitals) and *Tone marks* (´ for high, ` for low, ¯ for mid). Write a tone mark on its own, just above the upper blue line, where it would sit over a small letter. TrueStory then places it over any letter, so à, ẹ́, ọ̀ and ń all work.
+
 Tips:
 - Write naturally, at a comfortable size. TrueStory scales your letters to match each note.
 - If a corrected word needs a letter you haven't written yet, that word keeps your original ink and the review screen tells you which letters are missing.
@@ -79,13 +83,16 @@ Tips:
 - **Record a memo**: pick Deutsch, English or Automatic. Automatic transcribes in both and keeps the better one. Tap a word to hear it. Words underlined in orange were hard for the iPad to understand. Long-press any word to hear the standard pronunciation or practise that sentence.
 - **Practise pronunciation**: tap *Practise* in a voice memo or note (or *Practise pronunciation* in the sidebar and choose one of your memos or notes). TrueStory splits it into sentences; use *Previous* / *Next* to move through them. Tap *Hear it said*, then *Record* and read the sentence. Each word turns green (standard), yellow (a bit unclear), orange (sounded like another word) or red (not heard). Tap a word to compare **Standard** and **You**.
 
+- **Yoruba practice**: pick Yorùbá in practice, then tap *Record reference* and say the sentence the way it should sound. You can also tap *Practise* on a Yoruba memo, and the memo itself becomes the reference. Record your attempt, and TrueStory draws two pitch lines, the reference in teal and you in orange, with high, mid and low guides. Where the lines rise or fall differently, that tone sounded different.
+- **Yoruba memos**: choose Yorùbá when recording (or *Transcribe › Yorùbá* on an existing memo), then type what you said.
+
 Your files live in *Files › On My iPad › TrueStory* (Notes, Memos, Handwriting), so you can back them up.
 
 ---
 
 ## How it's built
 
-Native SwiftUI, iPad only, iPadOS 17 or newer. No third-party packages.
+Native SwiftUI, iPad only, iPadOS 17 or newer. No third-party packages. The typeface is [Nunito Sans](https://fonts.google.com/specimen/Nunito+Sans) (SIL Open Font License, see `TrueStory/Fonts/NunitoSans-OFL.txt`), bundled as static weights made from the Google Fonts variable font.
 
 | Folder | What's inside |
 | --- | --- |

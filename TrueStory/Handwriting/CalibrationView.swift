@@ -154,6 +154,9 @@ struct CalibrationWriterView: View {
     }
 
     private var hint: String {
+        if GlyphLibrary.isToneMarkKey(character) {
+            return "Write only the mark, where it sits above a small letter: just above the upper blue line."
+        }
         if character.isLowercase {
             return "Keep the body of the letter between the two blue lines. Tails go below the baseline."
         }

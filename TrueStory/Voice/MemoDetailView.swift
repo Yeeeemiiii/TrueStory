@@ -6,6 +6,7 @@ struct MemoDetailView: View {
 
     @EnvironmentObject private var memos: MemoStore
     @EnvironmentObject private var notes: NoteStore
+    @EnvironmentObject private var references: YorubaReferenceStore
     @StateObject private var player = MemoPlayer()
     @State private var practiceSource: PracticeSource?
 
@@ -43,6 +44,7 @@ struct MemoDetailView: View {
                     PracticeView(source: source)
                         .environmentObject(notes)
                         .environmentObject(memos)
+                        .environmentObject(references)
                 }
             } else {
                 ContentUnavailableView("Memo not found", systemImage: "waveform")
@@ -80,6 +82,21 @@ struct MemoDetailView: View {
         case .failed:
             Label(memo.errorMessage ?? "Transcription failed.", systemImage: "exclamationmark.triangle")
                 .foregroundStyle(.orange)
+        case .typed:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Type what you said")
+                    .font(.app(.headline))
+                TextEditor(text: typedTextBinding)
+                    .font(.app(.title3))
+                    .frame(minHeight: 180)
+                    .padding(8)
+                    .scrollContentBackground(.hidden)
+                    .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                Label("Apple can't turn Yoruba speech into text yet, so your recording is kept as it is and you add the words. Tap Practise to use this recording as the reference for your tones.",
+                      systemImage: "info.circle")
+                    .font(.app(.footnote))
+                    .foregroundStyle(.secondary)
+            }
         case .done where memo.words.isEmpty:
             Text("No speech was found in this recording.")
                 .foregroundStyle(.secondary)
@@ -163,7 +180,7 @@ struct MemoDetailView: View {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
                 ForEach(AppLanguage.allCases) { language in
-                    Button(language.label) {
+                    Button(language == .yoruba ? "Yorùbá (type it yourself)" : language.label) {
                         Task { await memos.transcribe(memoID, language: language) }
                     }
                 }
@@ -171,14 +188,14 @@ struct MemoDetailView: View {
                 Label("Transcribe", systemImage: "text.bubble")
             }
             .disabled(memo.status == .transcribing)
-            if !memo.words.isEmpty {
+            if !memo.text.isEmpty {
                 Button {
                     practiceSource = makePracticeSource(for: memo, startingAt: nil)
                 } label: {
                     Label("Practise", systemImage: "waveform.and.mic")
                 }
                 Button {
-                    UIPasteboard.general.string = memo.transcript
+                    UIPasteboard.general.string = memo.text
                 } label: {
                     Label("Copy text", systemImage: "doc.on.doc")
                 }
@@ -189,9 +206,14 @@ struct MemoDetailView: View {
     // MARK: Helpers
 
     private func makePracticeSource(for memo: VoiceMemo, startingAt sentence: String?) -> PracticeSource {
-        PracticeSource(title: memo.title, text: memo.transcript,
-                       language: PracticeText.language(of: memo.transcript, code: memo.localeID),
-                       startSentence: sentence)
+        PracticeSource(title: memo.title, text: memo.text,
+                       language: memo.language ?? PracticeText.language(of: memo.text, code: nil),
+                       startSentence: sentence,
+                       referenceAudio: memo.isYoruba ? memos.audioURL(for: memo.id) : nil)
+    }
+
+    private var typedTextBinding: Binding<String> {
+        Binding(get: { memo?.typedText ?? "" }, set: { newText in memos.update(memoID) { $0.typedText = newText } })
     }
 
     private var titleBinding: Binding<String> {

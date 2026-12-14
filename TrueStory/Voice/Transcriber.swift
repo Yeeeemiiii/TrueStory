@@ -5,6 +5,7 @@ enum TranscriptionError: LocalizedError {
     case notAllowed
     case unsupported(String)
     case unavailable
+    case yorubaNotSupported
 
     var errorDescription: String? {
         switch self {
@@ -14,6 +15,8 @@ enum TranscriptionError: LocalizedError {
             return "Speech recognition for \(locale) isn't available on this iPad."
         case .unavailable:
             return "Speech recognition isn't available right now. Try again in a moment."
+        case .yorubaNotSupported:
+            return "Apple can't turn Yoruba speech into text yet. Type what you said instead."
         }
     }
 }
@@ -40,6 +43,8 @@ enum Transcriber {
         switch language {
         case .german, .english:
             return try await run(url: url, localeID: language.rawValue)
+        case .yoruba:
+            throw TranscriptionError.yorubaNotSupported
         case .auto:
             var results: [Transcript] = []
             var lastError: Error?

@@ -49,6 +49,13 @@ enum PronunciationChecker {
             "Three thin thieves thought a thousand thoughts.",
             "The girl heard the bird early in the morning.",
         ],
+        // Yoruba has no Apple voice: record each one once as your reference.
+        .yoruba: [
+            "Ẹ káàárọ̀.",
+            "Ẹ ṣé.",
+            "Báwo ni?",
+            "Ó dàbọ̀.",
+        ],
     ]
 
     /// Lowercase, no punctuation: so "Käse." and "käse" count as the same word.

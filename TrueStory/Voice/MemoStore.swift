@@ -56,7 +56,21 @@ final class MemoStore: ObservableObject {
     }
 
     /// Turns the recording into text, on the iPad.
+    /// Marks a memo as Yoruba: kept as a recording, with text you type yourself.
+    func markAsYoruba(_ id: UUID) {
+        update(id) {
+            $0.localeID = AppLanguage.yoruba.rawValue
+            $0.words = []
+            $0.status = .typed
+            $0.errorMessage = nil
+        }
+    }
+
     func transcribe(_ id: UUID, language: AppLanguage) async {
+        if language == .yoruba {
+            markAsYoruba(id)
+            return
+        }
         update(id) {
             $0.status = .transcribing
             $0.errorMessage = nil

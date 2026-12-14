@@ -15,6 +15,8 @@ struct TranscriptWord: Codable, Equatable {
 
 enum TranscriptionStatus: String, Codable {
     case notStarted, transcribing, done, failed
+    /// Yoruba: you type the text yourself, because Apple can't transcribe it.
+    case typed
 }
 
 struct VoiceMemo: Identifiable, Codable, Equatable {
@@ -27,6 +29,17 @@ struct VoiceMemo: Identifiable, Codable, Equatable {
     var words: [TranscriptWord] = []
     var status: TranscriptionStatus = .notStarted
     var errorMessage: String?
+    /// Text you typed yourself (used for Yoruba memos).
+    var typedText: String?
 
     var transcript: String { words.map(\.text).joined(separator: " ") }
+
+    var language: AppLanguage? { AppLanguage.from(code: localeID) }
+    var isYoruba: Bool { language == .yoruba }
+
+    /// The memo's text: the automatic transcript, or what you typed.
+    var text: String {
+        if !words.isEmpty { return transcript }
+        return typedText ?? ""
+    }
 }

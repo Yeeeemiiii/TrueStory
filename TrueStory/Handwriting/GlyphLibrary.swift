@@ -22,11 +22,27 @@ struct GlyphLibrary: Codable {
         Section(title: "Small letters", characters: Array("abcdefghijklmnopqrstuvwxyz")),
         Section(title: "Capital letters", characters: Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")),
         Section(title: "German letters", characters: Array("äöüÄÖÜß")),
+        // ẹ ọ ṣ Ẹ Ọ Ṣ, written as precomposed characters.
+        Section(title: "Yoruba letters", characters: Array("\u{1EB9}\u{1ECD}\u{1E63}\u{1EB8}\u{1ECC}\u{1E62}")),
+        // High tone ´, low tone `, and the macron ¯ (mid tone, sometimes used). Written on their own,
+        // they're placed above any letter, so à, ẹ́, ọ̀, ń all work.
+        Section(title: "Tone marks", characters: Array(toneMarkKeys.values.sorted())),
         Section(title: "Numbers", characters: Array("0123456789")),
         Section(title: "Punctuation", characters: Array(".,!?-':;()\"")),
     ]
 
     static var allCharacters: [Character] { sections.flatMap(\.characters) }
+
+    /// Combining tone mark → the character its samples are stored under.
+    static let toneMarkKeys: [Unicode.Scalar: Character] = [
+        "\u{0301}": "\u{00B4}", // acute ´ (high tone)
+        "\u{0300}": "`",         // grave ` (low tone)
+        "\u{0304}": "\u{00AF}", // macron ¯ (mid tone)
+    ]
+
+    static func isToneMarkKey(_ character: Character) -> Bool {
+        toneMarkKeys.values.contains(character)
+    }
 
     func drawings(for character: Character) -> [PKDrawing] {
         (samples[String(character)] ?? []).compactMap { try? PKDrawing(data: $0) }

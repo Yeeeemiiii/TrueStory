@@ -66,7 +66,8 @@ struct OpenAICompatibleCorrectionService: CorrectionService {
     handwriting recognition. Detect the language: "de", "en" or "mixed". Fix only clear spelling, \
     grammar, capitalization and punctuation mistakes, including German umlauts and ß. Keep the \
     author's own words, style and line breaks. Never translate, rephrase, summarize or add text. \
-    If nothing needs fixing, return the text unchanged. \
+    If nothing needs fixing, return the text unchanged. If the text is Yoruba, return it \
+    completely unchanged with language "yo". \
     Answer with JSON only, exactly like: {"language": "de", "corrected": "the corrected text"}
     """
 

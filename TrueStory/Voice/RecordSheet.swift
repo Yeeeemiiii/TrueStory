@@ -42,7 +42,9 @@ struct RecordSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(recorder.isRecording ? "Stop recording" : "Start recording")
 
-                Text(recorder.isRecording ? "Tap to stop. The transcript is made on your iPad." : "Tap to start recording")
+                Text(recorder.isRecording
+                     ? (language == .yoruba ? "Tap to stop. You can type what you said afterwards." : "Tap to stop. The transcript is made on your iPad.")
+                     : "Tap to start recording")
                     .foregroundStyle(.secondary)
 
                 if let errorMessage {
@@ -78,7 +80,11 @@ struct RecordSheet: View {
             memos.save(memo)
             let id = memoID
             let chosen = language
-            Task { await memos.transcribe(id, language: chosen) }
+            if chosen == .yoruba {
+                memos.markAsYoruba(id)
+            } else {
+                Task { await memos.transcribe(id, language: chosen) }
+            }
             onFinished(id)
             dismiss()
         } else {

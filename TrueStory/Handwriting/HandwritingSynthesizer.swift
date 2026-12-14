@@ -47,31 +47,65 @@ struct HandwritingSynthesizer {
 
     // MARK: Which samples to use for a character
 
-    private enum Source {
-        case samples([PKDrawing], addDots: Bool)
+    /// What to draw for one character: a letter sample plus any marks added above or below.
+    private struct Resolved {
+        var samples: [PKDrawing]
+        var umlautDots = false
+        var dotBelow = false
+        var tones: [Unicode.Scalar] = []
     }
 
     private static let umlautBase: [Character: Character] = ["ä": "a", "ö": "o", "ü": "u", "Ä": "A", "Ö": "O", "Ü": "U"]
+    private static let toneScalars: Set<Unicode.Scalar> = ["\u{0300}", "\u{0301}", "\u{0304}"]
+    private static let dotBelowScalar: Unicode.Scalar = "\u{0323}"
 
-    private func source(for character: Character) -> Source? {
-        if let samples = glyphs[character] { return .samples(samples, addDots: false) }
+    /// Finds samples for a character. Yoruba tone marks (à á ā, ẹ́ ọ̀ ń …) are split off and
+    /// drawn from your tone-mark samples on top of the letter.
+    private func resolve(_ character: Character) -> Resolved? {
+        if let samples = glyphs[character] { return Resolved(samples: samples) }
+        let scalars = Array(String(character).decomposedStringWithCanonicalMapping.unicodeScalars)
+        guard let base = scalars.first else { return nil }
+        let marks = scalars.dropFirst()
+        let tones = marks.filter { Self.toneScalars.contains($0) }
+        guard !tones.isEmpty else { return resolveLetter(character) }
+        var core = String.UnicodeScalarView()
+        core.append(base)
+        core.append(contentsOf: marks.filter { !Self.toneScalars.contains($0) })
+        let coreString = String(core).precomposedStringWithCanonicalMapping
+        guard coreString.count == 1, var resolved = resolveLetter(Character(coreString)) else { return nil }
+        resolved.tones = Array(tones)
+        return resolved
+    }
+
+    private func resolveLetter(_ character: Character) -> Resolved? {
+        if let samples = glyphs[character] { return Resolved(samples: samples) }
         // No sample for ä/ö/ü? Use the plain letter plus two dots.
-        if let base = Self.umlautBase[character] {
+        if let base = Self.umlautBase[character],
+           let samples = glyphs[base] ?? glyphs[Character(base.lowercased())] {
+            return Resolved(samples: samples, umlautDots: true)
+        }
+        // No sample for ẹ/ọ/ṣ? Use the plain letter plus a dot below.
+        let scalars = Array(String(character).decomposedStringWithCanonicalMapping.unicodeScalars)
+        if scalars.count == 2, scalars[1] == Self.dotBelowScalar {
+            let base = Character(scalars[0])
             if let samples = glyphs[base] ?? glyphs[Character(base.lowercased())] {
-                return .samples(samples, addDots: true)
+                return Resolved(samples: samples, dotBelow: true)
             }
         }
         // No capital yet? Borrow the small letter for now.
-        let lower = Character(character.lowercased())
-        if lower != character, let samples = glyphs[lower] { return .samples(samples, addDots: false) }
+        let lowerString = character.lowercased()
+        if lowerString.count == 1 {
+            let lower = Character(lowerString)
+            if lower != character, let resolved = resolveLetter(lower) { return resolved }
+        }
         // Curly quotes and dashes from the AI: use the plain versions.
         let plain: [Character: Character] = ["’": "'", "‘": "'", "“": "\"", "”": "\"", "„": "\"", "–": "-", "—": "-"]
-        if let simple = plain[character], let samples = glyphs[simple] { return .samples(samples, addDots: false) }
+        if let simple = plain[character], let samples = glyphs[simple] { return Resolved(samples: samples) }
         return nil
     }
 
     func missingCharacters(in text: String) -> Set<Character> {
-        Set(text.filter { !$0.isWhitespace && source(for: $0) == nil })
+        Set(text.filter { !$0.isWhitespace && resolve($0) == nil })
     }
 
     func canWrite(_ text: String) -> Bool {
@@ -98,12 +132,15 @@ struct HandwritingSynthesizer {
         var bottom: CGFloat = -.greatestFiniteMagnitude
         var found = false
         for character in text where !character.isWhitespace {
-            guard case .samples(let samples, let addDots)? = source(for: character) else { continue }
-            let rects = samples.map(Self.bounds)
-            let avgTop = rects.map(\.minY).reduce(0, +) / CGFloat(rects.count)
-            let avgBottom = rects.map(\.maxY).reduce(0, +) / CGFloat(rects.count)
-            top = min(top, addDots ? min(avgTop, -140) : avgTop)
-            bottom = max(bottom, avgBottom)
+            guard let resolved = resolve(character) else { continue }
+            let rects = resolved.samples.map(Self.bounds)
+            var charTop = rects.map(\.minY).reduce(0, +) / CGFloat(rects.count)
+            var charBottom = rects.map(\.maxY).reduce(0, +) / CGFloat(rects.count)
+            if resolved.umlautDots { charTop = min(charTop, -140) }
+            if !resolved.tones.isEmpty { charTop = min(charTop, -100) - 55 }
+            if resolved.dotBelow { charBottom = max(charBottom, 30) }
+            top = min(top, charTop)
+            bottom = max(bottom, charBottom)
             found = true
         }
         guard found, bottom - top > 10 else { return nil }
@@ -122,56 +159,108 @@ struct HandwritingSynthesizer {
                 cursor += 45
                 continue
             }
-            guard case .samples(let samples, let addDots)? = source(for: character) else { return nil }
-            let sample = samples.randomElement(using: &rng)!
+            guard let resolved = resolve(character) else { return nil }
+            let sample = resolved.samples.randomElement(using: &rng)!
             let box = Self.bounds(of: sample)
 
             // Small natural variation per letter.
             let scale = 1 + CGFloat.random(in: -0.045...0.045, using: &rng)
             let rotation = CGFloat.random(in: -0.035...0.035, using: &rng)
             let lift = CGFloat.random(in: -3...3, using: &rng)
-            let pivot = CGPoint(x: box.midX, y: -50)
-            let cosR = cos(rotation), sinR = sin(rotation)
             let shiftX = cursor - box.minX * scale
+            let letterStrokes = Self.place(sample, scale: scale, rotation: rotation,
+                                           pivot: CGPoint(x: box.midX, y: -50),
+                                           offset: CGPoint(x: shiftX, y: lift), using: &rng)
+            output.append(contentsOf: letterStrokes)
 
-            func place(_ p: CGPoint) -> CGPoint {
-                let dx = (p.x - pivot.x) * scale
-                let dy = (p.y - pivot.y) * scale
-                return CGPoint(x: pivot.x + dx * cosR - dy * sinR + shiftX,
-                               y: pivot.y + dx * sinR + dy * cosR + lift)
+            // Where the letter ended up, for placing marks.
+            let letterRect = letterStrokes.flatMap(\.points).reduce(CGRect.null) {
+                $0.union(CGRect(origin: $1.location, size: .zero))
             }
 
-            for stroke in sample.strokes {
-                let phase = CGFloat.random(in: 0...(2 * .pi), using: &rng)
-                let wobble: CGFloat = 1.0
-                let points = stroke.path.enumerated().map { index, point -> PKStrokePoint in
-                    var p = place(point.location.applying(stroke.transform))
-                    p.x += sin(phase + CGFloat(index) * 0.35) * wobble
-                    p.y += cos(phase * 1.3 + CGFloat(index) * 0.29) * wobble
-                    return PKStrokePoint(location: p, timeOffset: point.timeOffset, size: point.size,
-                                         opacity: point.opacity, force: point.force,
-                                         azimuth: point.azimuth, altitude: point.altitude)
-                }
-                output.append(UnitStroke(points: points))
-            }
-
-            if addDots {
-                let dotY = CGFloat(-135) + lift
+            if resolved.umlautDots {
+                let dotY = min(CGFloat(-135), letterRect.minY - 22) + lift
                 for fraction in [0.3, 0.72] {
-                    let x = shiftX + (box.minX + box.width * CGFloat(fraction)) * scale
-                    let start = CGPoint(x: x + .random(in: -2...2, using: &rng), y: dotY + .random(in: -3...3, using: &rng))
-                    let end = CGPoint(x: start.x + 2.5, y: start.y + 2)
-                    let points = [start, end].enumerated().map { index, location in
-                        PKStrokePoint(location: location, timeOffset: Double(index) * 0.02, size: CGSize(width: 3, height: 3),
-                                      opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
-                    }
-                    output.append(UnitStroke(points: points))
+                    let x = letterRect.minX + letterRect.width * CGFloat(fraction)
+                    output.append(Self.dot(at: CGPoint(x: x, y: dotY), using: &rng))
                 }
+            }
+
+            if resolved.dotBelow {
+                let y = max(letterRect.maxY, 0) + 24
+                output.append(Self.dot(at: CGPoint(x: letterRect.midX, y: y), using: &rng))
+            }
+
+            var markFloor = letterRect.minY - 14 // marks must stay above this line
+            for tone in resolved.tones {
+                let markStrokes = toneMark(tone, centeredAt: letterRect.midX, bottomAtMost: markFloor, using: &rng)
+                output.append(contentsOf: markStrokes)
+                let markTop = markStrokes.flatMap(\.points).map(\.location.y).min() ?? markFloor
+                markFloor = markTop - 10
             }
 
             cursor += box.width * scale + CGFloat.random(in: 13...21, using: &rng)
         }
         return output
+    }
+
+    /// Copies a sample's strokes with a slight size change, tilt and wobble.
+    private static func place<G: RandomNumberGenerator>(_ sample: PKDrawing, scale: CGFloat, rotation: CGFloat,
+                                                       pivot: CGPoint, offset: CGPoint,
+                                                       using rng: inout G) -> [UnitStroke] {
+        let cosR = cos(rotation), sinR = sin(rotation)
+        return sample.strokes.map { stroke in
+            let phase = CGFloat.random(in: 0...(2 * .pi), using: &rng)
+            let wobble: CGFloat = 1.0
+            let points = stroke.path.enumerated().map { index, point -> PKStrokePoint in
+                let source = point.location.applying(stroke.transform)
+                let dx = (source.x - pivot.x) * scale
+                let dy = (source.y - pivot.y) * scale
+                var p = CGPoint(x: pivot.x + dx * cosR - dy * sinR + offset.x,
+                                y: pivot.y + dx * sinR + dy * cosR + offset.y)
+                p.x += sin(phase + CGFloat(index) * 0.35) * wobble
+                p.y += cos(phase * 1.3 + CGFloat(index) * 0.29) * wobble
+                return PKStrokePoint(location: p, timeOffset: point.timeOffset, size: point.size,
+                                     opacity: point.opacity, force: point.force,
+                                     azimuth: point.azimuth, altitude: point.altitude)
+            }
+            return UnitStroke(points: points)
+        }
+    }
+
+    /// A tiny stroke that reads as a dot (umlaut dots, the dot under ẹ ọ ṣ).
+    private static func dot<G: RandomNumberGenerator>(at center: CGPoint, using rng: inout G) -> UnitStroke {
+        let start = CGPoint(x: center.x + .random(in: -2...2, using: &rng), y: center.y + .random(in: -3...3, using: &rng))
+        let end = CGPoint(x: start.x + 2.5, y: start.y + 2)
+        return UnitStroke(points: line([start, end]))
+    }
+
+    private static func line(_ locations: [CGPoint]) -> [PKStrokePoint] {
+        locations.enumerated().map { index, location in
+            PKStrokePoint(location: location, timeOffset: Double(index) * 0.02, size: CGSize(width: 3, height: 3),
+                          opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+        }
+    }
+
+    /// A tone mark above a letter: from your own samples, or a simple stroke if you haven't written one yet.
+    private func toneMark<G: RandomNumberGenerator>(_ tone: Unicode.Scalar, centeredAt centerX: CGFloat,
+                                                    bottomAtMost floor: CGFloat, using rng: inout G) -> [UnitStroke] {
+        if let key = GlyphLibrary.toneMarkKeys[tone], let samples = glyphs[key], let sample = samples.randomElement(using: &rng) {
+            let box = Self.bounds(of: sample)
+            let dy = box.maxY > floor ? floor - box.maxY : 0
+            return Self.place(sample, scale: 1 + .random(in: -0.05...0.05, using: &rng),
+                              rotation: .random(in: -0.05...0.05, using: &rng),
+                              pivot: CGPoint(x: box.midX, y: box.midY),
+                              offset: CGPoint(x: centerX - box.midX, y: dy), using: &rng)
+        }
+        let bottom = min(floor, -112)
+        let points: [CGPoint]
+        switch tone {
+        case "\u{0301}": points = [CGPoint(x: centerX - 9, y: bottom), CGPoint(x: centerX + 9, y: bottom - 26)]
+        case "\u{0300}": points = [CGPoint(x: centerX - 9, y: bottom - 26), CGPoint(x: centerX + 9, y: bottom)]
+        default: points = [CGPoint(x: centerX - 15, y: bottom - 6), CGPoint(x: centerX + 15, y: bottom - 6)]
+        }
+        return [UnitStroke(points: Self.line(points))]
     }
 
     /// Writes a text onto the page.

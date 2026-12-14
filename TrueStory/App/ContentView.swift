@@ -10,6 +10,7 @@ struct ContentView: View {
     @EnvironmentObject private var notes: NoteStore
     @EnvironmentObject private var memos: MemoStore
     @EnvironmentObject private var glyphs: GlyphStore
+    @EnvironmentObject private var references: YorubaReferenceStore
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var selection: SidebarItem?
@@ -30,7 +31,7 @@ struct ContentView: View {
             RecordSheet { id in selection = .memo(id) }
                 .environmentObject(memos)
         }
-        .sheet(isPresented: $showPractice) { PracticeView().environmentObject(notes).environmentObject(memos) }
+        .sheet(isPresented: $showPractice) { PracticeView().environmentObject(notes).environmentObject(memos).environmentObject(references) }
         .task {
             // Every couple of minutes, retry notes that waited for the Mac mini.
             while !Task.isCancelled {

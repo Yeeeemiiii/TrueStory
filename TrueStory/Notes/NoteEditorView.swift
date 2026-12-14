@@ -8,6 +8,7 @@ struct NoteEditorView: View {
     @EnvironmentObject private var store: NoteStore
     @EnvironmentObject private var glyphs: GlyphStore
     @EnvironmentObject private var memos: MemoStore
+    @EnvironmentObject private var references: YorubaReferenceStore
     @AppStorage(SettingsKeys.pencilOnly) private var pencilOnly = true
     @State private var drawing = PKDrawing()
     @State private var loaded = false
@@ -90,6 +91,7 @@ struct NoteEditorView: View {
             PracticeView(source: source)
                 .environmentObject(store)
                 .environmentObject(memos)
+                .environmentObject(references)
         }
         .sheet(isPresented: $showText) {
             NoteTextSheet(note: note)
