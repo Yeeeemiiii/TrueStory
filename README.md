@@ -2,7 +2,7 @@
 
 A personal iPad notebook for Apple Pencil and voice memos, in German and English.
 
-- **Handwritten notes** with Apple Pencil (PencilKit). Saved on the iPad, works offline.
+- **Notebooks like OneNote, pages like GoodNotes**: a notebook per subject, a coloured section per class or lecture, and separate paper pages inside each section (lined, squared, dotted or blank). Saved on the iPad, works offline.
 - **Check writing**: the iPad reads your handwriting (Apple Vision, on-device), your Mac mini's AI (Ollama) suggests spelling and grammar fixes, and you approve them first.
 - **Rewrite in my handwriting**: only the corrected words are replaced, written with your own letter samples. Everything else stays your original ink.
 - **Voice memos**: recorded and transcribed on the iPad. Tap any word to hear yourself say it; words light up as the audio plays.
@@ -76,7 +76,9 @@ Tips:
 
 ## 4. Using it
 
-- **New note** in the sidebar, then write. The tool picker at the bottom has pens, eraser, lasso and undo.
+- **New notebook** in the sidebar: give it a subject (e.g. Biology), a colour, a paper style and its first section (e.g. Lecture 1). Each class or lecture gets its own **section**: tap **+ Section** in the coloured tabs at the top, or long-press the notebook in the sidebar.
+- Inside a section you see **one page at a time**. Move between pages with the arrows, the page overview strip, or by swiping left/right with a finger (when "Draw only with Apple Pencil" is on). **Add page** inserts a new page after the current one; the ⋯ menu deletes a page, changes the paper or renames the section.
+- Notes from before notebooks existed are in **My notes › Earlier notes**; long notes were cut into pages.
 - **Check writing** (✓ in the top bar) reads the page, asks the AI, and opens the review: removed words in red, fixes in green, a preview of the rewritten ink, and *Try another variation* if a word looks off. Tap **Approve** to apply, or edit the suggestion first.
 - **Undo rewrite** (↺) brings back your ink from before the last rewrite.
 - **Text** shows the approved text of the note so you can copy it.

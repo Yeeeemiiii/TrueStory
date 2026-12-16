@@ -1,9 +1,13 @@
 import SwiftUI
 import PencilKit
 
-/// A single handwritten note: the canvas, plus "Check writing" to correct and rewrite it.
+/// One handwritten page: the paper canvas, plus "Check writing" to correct and rewrite it.
+/// The surrounding section view changes `noteID` to turn pages, keeping the same canvas and pen.
 struct NoteEditorView: View {
     let noteID: UUID
+    var paper: PaperStyle = .ruled
+    var onNextPage: () -> Void = {}
+    var onPreviousPage: () -> Void = {}
 
     @EnvironmentObject private var store: NoteStore
     @EnvironmentObject private var glyphs: GlyphStore
@@ -24,22 +28,20 @@ struct NoteEditorView: View {
     var body: some View {
         VStack(spacing: 0) {
             statusBanner
-            CanvasView(drawing: $drawing, pencilOnly: pencilOnly)
+            PageCanvas(drawing: $drawing, pageID: noteID, pencilOnly: pencilOnly, paper: paper,
+                       onSwipeToNext: onNextPage, onSwipeToPrevious: onPreviousPage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) {
                     if drawing.strokes.isEmpty {
                         Text(pencilOnly ? "Write anywhere on this page with your Apple Pencil" : "Write anywhere on this page")
                             .font(.app(.title3))
                             .foregroundStyle(.gray.opacity(0.6))
-                            .padding(.top, 40)
+                            .padding(.top, 70)
                             .allowsHitTesting(false)
                     }
                 }
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        .navigationTitle(titleBinding)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarRole(.editor)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if note?.previousDrawingData != nil {
@@ -77,6 +79,11 @@ struct NoteEditorView: View {
             }
         }
         .onAppear(perform: load)
+        .onChange(of: noteID) { _, _ in
+            review = nil
+            showText = false
+            load()
+        }
         .onChange(of: drawing) { _, newDrawing in
             guard loaded else { return }
             store.updateDrawing(noteID, drawing: newDrawing)
@@ -94,7 +101,7 @@ struct NoteEditorView: View {
                 .environmentObject(references)
         }
         .sheet(isPresented: $showText) {
-            NoteTextSheet(note: note)
+            NoteTextSheet(note: note, title: note.map(store.displayName(for:)) ?? "Text")
         }
         .alert("Something went wrong", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -130,15 +137,9 @@ struct NoteEditorView: View {
             .background(color.opacity(0.15))
     }
 
-    private var titleBinding: Binding<String> {
-        Binding(
-            get: { note?.title ?? "" },
-            set: { newTitle in store.update(noteID) { $0.title = newTitle } }
-        )
-    }
-
     private func load() {
-        guard !loaded, let note else { return }
+        loaded = false
+        guard let note else { return }
         drawing = note.drawing
         DispatchQueue.main.async { loaded = true }
     }
@@ -203,7 +204,7 @@ struct NoteEditorView: View {
     private func preparePractice() async {
         guard let note else { return }
         if let text = note.text, !text.isEmpty {
-            practiceSource = PracticeSource(title: note.title, text: text,
+            practiceSource = PracticeSource(title: store.displayName(for: note), text: text,
                                             language: PracticeText.language(of: text, code: note.language))
             return
         }
@@ -215,7 +216,7 @@ struct NoteEditorView: View {
                 errorMessage = "TrueStory couldn't find any writing to practise on this page."
                 return
             }
-            practiceSource = PracticeSource(title: note.title, text: page.text,
+            practiceSource = PracticeSource(title: store.displayName(for: note), text: page.text,
                                             language: PracticeText.language(of: page.text, code: nil))
         } catch {
             errorMessage = error.localizedDescription
@@ -235,6 +236,7 @@ struct NoteEditorView: View {
 /// Shows the approved text of a note so you can copy it.
 private struct NoteTextSheet: View {
     let note: Note?
+    let title: String
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -254,7 +256,7 @@ private struct NoteTextSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
             }
-            .navigationTitle(note?.title ?? "Text")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

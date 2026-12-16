@@ -268,12 +268,12 @@ struct PracticeView: View {
                 }
             }
             let writtenNotes = notes.notes.filter { !$0.drawing.strokes.isEmpty || !($0.text ?? "").isEmpty }
-            Section("Your notes") {
+            Section("Your notebook pages") {
                 if writtenNotes.isEmpty {
                     Text("No notes with writing yet")
                 }
                 ForEach(writtenNotes) { note in
-                    Button(note.title) {
+                    Button(notes.displayName(for: note)) {
                         Task { await useNote(note) }
                     }
                 }
@@ -310,14 +310,14 @@ struct PracticeView: View {
     /// Notes use their approved text, or else the handwriting is read on the spot.
     private func useNote(_ note: Note) async {
         if let text = note.text, !text.isEmpty {
-            use(PracticeSource(title: note.title, text: text, language: PracticeText.language(of: text, code: note.language)))
+            use(PracticeSource(title: notes.displayName(for: note), text: text, language: PracticeText.language(of: text, code: note.language)))
             return
         }
         isLoadingSource = true
         defer { isLoadingSource = false }
         do {
             let page = try await HandwritingRecognizer.recognize(note.drawing)
-            use(PracticeSource(title: note.title, text: page.text, language: PracticeText.language(of: page.text, code: nil)))
+            use(PracticeSource(title: notes.displayName(for: note), text: page.text, language: PracticeText.language(of: page.text, code: nil)))
         } catch {
             errorMessage = error.localizedDescription
         }

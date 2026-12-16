@@ -2,7 +2,7 @@ import Foundation
 import PencilKit
 import CryptoKit
 
-/// One handwritten page.
+/// One handwritten page in a notebook section.
 struct Note: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String
@@ -19,6 +19,10 @@ struct Note: Identifiable, Codable, Equatable {
     var correctionStatus: CorrectionStatus = .idle
     /// A correction made in the background, waiting for you to approve it.
     var proposal: CorrectionProposal?
+    /// The notebook section this page belongs to.
+    var sectionID: UUID?
+    /// Position of the page in its section (smaller comes first).
+    var order: Double?
 
     var drawing: PKDrawing {
         (try? PKDrawing(data: drawingData)) ?? PKDrawing()
