@@ -116,16 +116,28 @@ final class PageContainerView: UIView {
         }
         fittedWidth = available
         let scale = available / PageSize.width
-        // Fixed zoom, the same way Apple's PencilKit sample does it.
+        // The page fits the width; pinch with two fingers to zoom in up to 4×.
         canvas.minimumZoomScale = scale
-        canvas.maximumZoomScale = scale
+        canvas.maximumZoomScale = scale * 4
         canvas.zoomScale = scale
-        canvas.contentSize = CGSize(width: PageSize.width * scale, height: PageSize.height * scale)
+        updateContentSize()
         canvas.contentOffset = CGPoint(x: -Self.margin, y: -Self.margin)
         updatePaperFrame()
     }
 
-    /// Keeps the paper exactly under the page while you scroll.
+    /// The scrollable area is always exactly one page at the current zoom.
+    func updateContentSize() {
+        let scale = canvas.zoomScale
+        let size = CGSize(width: PageSize.width * scale, height: PageSize.height * scale)
+        if canvas.contentSize != size { canvas.contentSize = size }
+    }
+
+    /// Back to the whole page width.
+    func resetZoom() {
+        canvas.setZoomScale(canvas.minimumZoomScale, animated: true)
+    }
+
+    /// Keeps the paper exactly under the page while you scroll and zoom.
     func updatePaperFrame() {
         let scale = canvas.zoomScale
         paperView.frame = CGRect(x: -canvas.contentOffset.x, y: -canvas.contentOffset.y,
@@ -133,6 +145,8 @@ final class PageContainerView: UIView {
     }
 
     func scrollToTop() {
+        canvas.zoomScale = canvas.minimumZoomScale
+        updateContentSize()
         canvas.setContentOffset(CGPoint(x: -Self.margin, y: -Self.margin), animated: false)
         updatePaperFrame()
     }
@@ -166,6 +180,12 @@ struct PageCanvas: UIViewRepresentable {
         canvas.delegate = coordinator
         canvas.drawingPolicy = pencilOnly ? .pencilOnly : .anyInput
         canvas.tool = PKInkingTool(.pen, color: .black, width: 3)
+
+        // Double-tap with two fingers to go back to the whole page width.
+        let resetTap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.resetZoom))
+        resetTap.numberOfTouchesRequired = 2
+        resetTap.numberOfTapsRequired = 2
+        canvas.addGestureRecognizer(resetTap)
 
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: coordinator, action: #selector(Coordinator.swiped(_:)))
@@ -242,10 +262,17 @@ struct PageCanvas: UIViewRepresentable {
         }
 
         func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            container?.updateContentSize()
             container?.updatePaperFrame()
         }
 
+        @objc func resetZoom() {
+            container?.resetZoom()
+        }
+
         @objc func swiped(_ gesture: UISwipeGestureRecognizer) {
+            // Turning pages only when the whole page is in view; zoomed in, a swipe just moves around.
+            if let canvas = container?.canvas, canvas.zoomScale > canvas.minimumZoomScale + 0.01 { return }
             if gesture.direction == .left {
                 parent.onSwipeToNext()
             } else {
