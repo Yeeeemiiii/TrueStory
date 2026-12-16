@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TrueStory records your voice memos so they can be transcribed and played back word by word.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>TrueStory turns your voice memos into text on this iPad and checks your pronunciation.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TrueStory talks to the AI correction server on your own Mac.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Your Mac mini's Ollama server speaks plain http over Tailscale, which is already encrypted. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>NunitoSans-Light.ttf</string>
+		<string>NunitoSans-Regular.ttf</string>
+		<string>NunitoSans-Medium.ttf</string>
+		<string>NunitoSans-SemiBold.ttf</string>
+		<string>NunitoSans-Bold.ttf</string>
+		<string>NunitoSans-ExtraBold.ttf</string>
+	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>
