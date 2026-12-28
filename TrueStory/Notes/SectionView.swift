@@ -14,6 +14,7 @@ struct SectionView: View {
     @State private var confirmDeletePage = false
     @State private var newSectionFor: Notebook?
     @State private var renamingSection: NotebookSection?
+    @State private var reminderMessage: String?
 
     private var section: NotebookSection? { store.section(id: sectionID) }
     private var notebook: Notebook? { store.notebook(containingSection: sectionID) }
@@ -71,6 +72,10 @@ struct SectionView: View {
             }
             .appStyle()
         }
+        .alert(reminderMessage ?? "", isPresented: Binding(get: { reminderMessage != nil },
+                                                            set: { if !$0 { reminderMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
         .confirmationDialog("Delete this page?", isPresented: $confirmDeletePage, titleVisibility: .visible) {
             Button("Delete page", role: .destructive, action: deleteCurrentPage)
         } message: {
@@ -113,6 +118,13 @@ struct SectionView: View {
                         Label("Paper", systemImage: "doc.richtext")
                     }
                 }
+                Menu {
+                    ForEach(ReminderChoice.allCases) { choice in
+                        Button(choice.label) { Task { await remind(choice, section: section) } }
+                    }
+                } label: {
+                    Label("Remind me to review", systemImage: "bell")
+                }
                 Button {
                     renamingSection = section
                 } label: {
@@ -132,6 +144,16 @@ struct SectionView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private func remind(_ choice: ReminderChoice, section: NotebookSection) async {
+        let name = notebook.map { "\($0.title) › \(section.title)" } ?? section.title
+        let date = choice.date()
+        if await StudyReminders.shared.remindToReview(sectionID: section.id, name: name, at: date) {
+            reminderMessage = "Reminder set for \(date.formatted(date: .abbreviated, time: .shortened))."
+        } else {
+            reminderMessage = "TrueStory isn't allowed to send notifications. Turn them on in the iPad's Settings › Notifications › TrueStory."
+        }
     }
 
     private func openSection() {
@@ -402,5 +424,38 @@ private struct ColorChoice: View {
             }
         }
         .padding(.vertical, 6)
+    }
+}
+
+/// Quick choices for "Remind me to review".
+enum ReminderChoice: String, CaseIterable, Identifiable {
+    case tonight, tomorrow, threeDays, nextWeek
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .tonight: return "This evening"
+        case .tomorrow: return "Tomorrow"
+        case .threeDays: return "In 3 days"
+        case .nextWeek: return "In a week"
+        }
+    }
+
+    /// At your daily review time (7 pm unless you changed it).
+    func date(from now: Date = Date()) -> Date {
+        let minutes = UserDefaults.standard.object(forKey: ReminderSettings.dailyMinutes) as? Int ?? ReminderSettings.defaultMinutes
+        let calendar = Calendar.current
+        let days: Int
+        switch self {
+        case .tonight: days = 0
+        case .tomorrow: days = 1
+        case .threeDays: days = 3
+        case .nextWeek: days = 7
+        }
+        let day = calendar.date(byAdding: .day, value: days, to: now) ?? now
+        var date = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day) ?? day
+        if date <= now { date = now.addingTimeInterval(3600) } // "this evening" when it's already late
+        return date
     }
 }

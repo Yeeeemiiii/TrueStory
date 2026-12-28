@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TrueStoryApp: App {
+    @UIApplicationDelegateAdaptor(ReminderAppDelegate.self) private var appDelegate
     @StateObject private var notes = NoteStore()
     @StateObject private var memos = MemoStore()
     @StateObject private var glyphs = GlyphStore()

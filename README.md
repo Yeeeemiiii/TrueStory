@@ -88,6 +88,8 @@ Tips:
 - **Yoruba practice**: pick Yorùbá in practice, then tap *Record reference* and say the sentence the way it should sound. You can also tap *Practise* on a Yoruba memo, and the memo itself becomes the reference. Record your attempt, and TrueStory draws two pitch lines, the reference in teal and you in orange, with high, mid and low guides. Where the lines rise or fall differently, that tone sounded different.
 - **Yoruba memos**: choose Yorùbá when recording (or *Transcribe › Yorùbá* on an existing memo), then type what you said.
 
+- **Study reminders**: *Settings › Study reminders*. Turn on a daily "review your latest notes" reminder at a time you pick, and/or reminders after each lecture (the next day, after 3 days and after a week). In any section, *⋯ › Remind me to review* sets a one-off reminder. Tapping a reminder opens that section. Everything stays on the iPad.
+
 Your files live in *Files › On My iPad › TrueStory* (Notes, Memos, Handwriting), so you can back them up.
 
 ---

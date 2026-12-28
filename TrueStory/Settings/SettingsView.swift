@@ -62,6 +62,16 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
+                Section {
+                    NavigationLink {
+                        RemindersSettingsView()
+                    } label: {
+                        Label("Study reminders", systemImage: "bell.badge")
+                    }
+                } footer: {
+                    Text("Reminders to review your latest notes, and after each lecture.")
+                }
+
                 Section("Voice memos") {
                     Picker("Language", selection: $voiceLanguage) {
                         ForEach(AppLanguage.allCases) { Text($0.label).tag($0) }

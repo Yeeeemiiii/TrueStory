@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var addingSectionTo: Notebook?
     @State private var deletingSection: NotebookSection?
     @State private var expanded: Set<UUID> = []
+    @ObservedObject private var reminders = StudyReminders.shared
 
     var body: some View {
         NavigationSplitView {
@@ -34,7 +35,7 @@ struct ContentView: View {
                 detail
             }
         }
-        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(glyphs) }
+        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(glyphs).environmentObject(notes) }
         .sheet(isPresented: $showRecorder) {
             RecordSheet { id in selection = .memo(id) }
                 .environmentObject(memos)
@@ -98,6 +99,17 @@ struct ContentView: View {
             if phase == .active {
                 Task { await CorrectionQueue.processPending(in: notes) }
             }
+            if phase == .background || phase == .active {
+                // Keeps study reminders pointing at your latest notes.
+                Task { await reminders.reschedule(using: notes) }
+            }
+        }
+        .onChange(of: reminders.sectionToOpen) { _, id in
+            guard let id, let notebook = notes.notebook(containingSection: id) else { return }
+            showSettings = false
+            expanded.insert(notebook.id)
+            selection = .section(id)
+            reminders.sectionToOpen = nil
         }
     }
 
